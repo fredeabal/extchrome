@@ -36,13 +36,13 @@ chrome.storage.local.get(['datosImportacion'], function(result) {
             inputDireccion.dispatchEvent(new Event('input', { bubbles: true }));
         }
 
-        // Operadora (JAZZTEL para Gespol, R-CABLE para WebGEART, o la indicada)
+        // Operadora (ORANGE para Gespol, R-CABLE para WebGEART, o la indicada)
         const inputOperadora = document.getElementById('ot_operadora');
         if (inputOperadora) {
             if (datos.operadora) {
                 inputOperadora.value = datos.operadora;
             } else if (datos.origen === "WebGespolT") {
-                inputOperadora.value = "JAZZTEL";
+                inputOperadora.value = "ORANGE";
             } else if (datos.origen === "WebGEART") {
                 inputOperadora.value = "R-CABLE";
             }
@@ -61,9 +61,11 @@ chrome.storage.local.get(['datosImportacion'], function(result) {
                 inputTipo.value = "INSTALACION";
             } else if (tipo.includes('traslado')) {
                 inputTipo.value = "TRASLADO";
+            } else if (tipo.includes('portabilidad')) {
+                inputTipo.value = "PORTABILIDAD";
             } else if (tipo.includes('baja')) {
                 inputTipo.value = "BAJA";
-            } else if (tipo.includes('auditoria')) {
+            } else if (tipo.includes('auditoria') || tipo.includes('auditoría')) {
                 inputTipo.value = "AUDITORIA";
             }
             inputTipo.dispatchEvent(new Event('change', { bubbles: true }));
@@ -97,20 +99,7 @@ chrome.storage.local.get(['datosImportacion'], function(result) {
             }
         }
 
-        // Comentarios (Detalles técnicos)
-        const inputTxt = document.getElementById('ot_txt');
-        if (inputTxt) {
-            let comentariosExtra = "";
-            if (datos.referencia) {
-                comentariosExtra = `Ref ${datos.origen || "Origen"}: ${datos.referencia}\n\n`;
-            }
-            
-            // Si hay referencia, la añadimos al principio; si no, se deja limpio
-            if (comentariosExtra) {
-                inputTxt.value = comentariosExtra + inputTxt.value;
-                inputTxt.dispatchEvent(new Event('input', { bubbles: true }));
-            }
-        }
+        // Comentarios (Detalles técnicos): se deja limpio al importar
 
         // 3. Limpiamos la memoria para que no se autocompleten datos viejos en accesos manuales posteriores
         chrome.storage.local.remove('datosImportacion');

@@ -65,7 +65,7 @@ function detectarPortal() {
         return { origen: "POLAR", operadora: "ORANGE", esPolar: true, esGespol: false, esGesvirt: false, esGeart: false };
     }
     if (url.includes("gespol") || titulo.includes("gespol")) {
-        return { origen: "WebGespolT", operadora: "JAZZTEL", esPolar: false, esGespol: true, esGesvirt: false, esGeart: false };
+        return { origen: "WebGespolT", operadora: "ORANGE", esPolar: false, esGespol: true, esGesvirt: false, esGeart: false };
     }
     if (url.includes("gesvirt") || titulo.includes("gesvirt")) {
         return { origen: "WebGesvirt", operadora: "MOVISTAR", esPolar: false, esGespol: false, esGesvirt: true, esGeart: false };
@@ -216,6 +216,54 @@ function inyectarBotonEnDetalle() {
 }
 
 // 3. Inyección en portal POLAR (polar-tecnicos.orange.es)
+function combinarNombreCliente(nombre, apellidos) {
+    if (nombre && apellidos) {
+        if (nombre.toLowerCase() === apellidos.toLowerCase()) {
+            return nombre;
+        }
+        if (nombre.toLowerCase().includes(apellidos.toLowerCase())) {
+            return nombre;
+        }
+        if (apellidos.toLowerCase().includes(nombre.toLowerCase())) {
+            return apellidos;
+        }
+        return `${nombre} ${apellidos}`.trim();
+    }
+    return nombre || apellidos || "";
+}
+
+function normalizarOperadoraPolar(marcaRaw) {
+    const marca = (marcaRaw || "").toUpperCase().trim();
+    if (!marca) return "ORANGE";
+    if (marca.includes("JAZZTEL")) return "JAZZTEL";
+    if (marca.includes("MASMOVIL") || marca.includes("MÁSMÓVIL")) return "MASMOVIL";
+    if (marca.includes("YOIGO")) return "YOIGO";
+    if (marca.includes("PEPEPHONE")) return "PEPEPHONE";
+    if (marca.includes("DIGI")) return "DIGI";
+    if (marca.includes("FINETWORK")) return "FINETWORK";
+    if (marca.includes("LOWI")) return "LOWI";
+    if (marca.includes("MOVISTAR")) return "MOVISTAR";
+    if (marca.includes("O2")) return "O2";
+    if (marca.includes("VODAFONE")) return "VODAFONE";
+    if (marca.includes("VIRGIN")) return "VIRGIN";
+    if (marca.includes("R-CABLE") || marca.includes("R CABLE")) return "R-CABLE";
+    return "ORANGE";
+}
+
+function extraerTelefonosTexto(texto) {
+    if (!texto) return [];
+    const encontrados = [];
+    const patron = /(?:(?:\+|00)34[\s.-]*)?([6789]\d{2}[\s.-]*\d{3}[\s.-]*\d{3}|\b[6789]\d{8}\b)/g;
+    let match;
+    while ((match = patron.exec(texto)) !== null) {
+        const digitos = match[0].replace(/[^\d]/g, '').replace(/^34/, '');
+        if (digitos.length === 9 && !encontrados.includes(digitos)) {
+            encontrados.push(digitos);
+        }
+    }
+    return encontrados;
+}
+
 function inyectarEnPolar() {
     const portal = detectarPortal();
     if (!portal.esPolar) return;
@@ -238,43 +286,26 @@ function inyectarEnPolar() {
         btn.className = "btn-import btn-import-polar";
         btn.innerHTML = "Importar a OtGest";
 
-        btn.addEventListener("click", (e) => {
+        btn.addEventListener("click", async (e) => {
             e.preventDefault();
             e.stopPropagation();
 
             const otVal = item.querySelector(".codigo")?.innerText.trim() || "";
             const nombre = (item.querySelector(".nombre")?.innerText || "").trim();
             const apellidos = (item.querySelector(".apellidos")?.innerText || "").trim();
-            
-            let clienteVal = "";
-            if (nombre && apellidos) {
-                if (nombre.toLowerCase() === apellidos.toLowerCase()) {
-                    clienteVal = nombre;
-                } else if (nombre.toLowerCase().includes(apellidos.toLowerCase())) {
-                    clienteVal = nombre;
-                } else if (apellidos.toLowerCase().includes(nombre.toLowerCase())) {
-                    clienteVal = apellidos;
-                } else {
-                    clienteVal = `${nombre} ${apellidos}`.trim();
-                }
-            } else {
-                clienteVal = nombre || apellidos || "";
-            }
+            const clienteVal = combinarNombreCliente(nombre, apellidos);
 
             const direccionVal = item.querySelector(".direccion")?.innerText.trim() || "";
             const cpVal = item.querySelector(".cp")?.innerText.trim() || "";
             const telRaw = item.querySelector(".telefono")?.innerText.trim() || "";
             const tipoVal = item.querySelector(".tipo-ot")?.innerText.trim() || "";
-            const marca = item.querySelector(".marca")?.innerText.trim().toUpperCase() || "";
+            const marca = item.querySelector(".marca")?.innerText.trim() || "";
             const citaVal = item.querySelector(".hora-asignacion")?.innerText.trim() || item.querySelector(".hora")?.innerText.trim() || "";
 
-            let operadora = "ORANGE";
-            if (marca.includes("JAZZTEL")) operadora = "JAZZTEL";
-            else if (marca.includes("SIMYO")) operadora = "SIMYO";
-            else if (marca.includes("MASMOVIL") || marca.includes("MÁSMÓVIL")) operadora = "MASMOVIL";
-            else if (marca) operadora = marca;
-
-            const tel1Limpio = limpiarTelefono(telRaw);
+            const operadora = normalizarOperadoraPolar(marca);
+            const telefonos = extraerTelefonosTexto(telRaw);
+            const tel1Limpio = limpiarTelefono(telRaw) || telefonos[0] || "";
+            const tel2Limpio = telefonos.find(t => t !== tel1Limpio) || "";
 
             const datosFila = {
                 origen: "POLAR",
@@ -287,21 +318,95 @@ function inyectarEnPolar() {
                 poblacion: "",
                 referencia: "",
                 telefono1: tel1Limpio,
-                telefono2: "",
+                telefono2: tel2Limpio,
                 descripcion: "",
                 fecha_cita: citaVal
             };
 
             console.log("🚀 Importando desde POLAR:", datosFila);
-            chrome.storage.local.set({ 'datosImportacion': datosFila }, function() {
-                window.open('https://otgest.com/orders/create', '_blank');
-            });
+            await chrome.storage.local.set({ 'datosImportacion': datosFila });
+            window.open('https://otgest.com/orders/create', '_blank');
         });
 
         item.appendChild(btn);
     });
 
-    // B) Inyección en Modal de Cita de POLAR (#ModalDetallesCita)
+    // B) Inyección en pantalla de Detalle de Orden de POLAR (/DetalleOrden?codigoOt=...)
+    const seccionDetalle = document.getElementById("detalles-orden-section");
+    if (seccionDetalle && !seccionDetalle.querySelector("#btnImportarDetallePolar")) {
+        const btnNotas = seccionDetalle.querySelector("#notasAdicionales");
+        const contenedorBoton = btnNotas?.parentElement || seccionDetalle.querySelector(".st-panel__content .list-group-item-text");
+
+        if (contenedorBoton) {
+            const btnDetalle = document.createElement("button");
+            btnDetalle.id = "btnImportarDetallePolar";
+            btnDetalle.type = "button";
+            btnDetalle.className = "btn-import btn-import-polar";
+            btnDetalle.textContent = "Importar a OtGest";
+
+            btnDetalle.addEventListener("click", async (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+
+                const urlParams = new URLSearchParams(window.location.search);
+                const otVal = seccionDetalle.querySelector(".codigo")?.innerText.trim() || urlParams.get("codigoOt") || "";
+
+                const empresa = (seccionDetalle.querySelector(".empresa")?.innerText || "").trim();
+                const nombre = (seccionDetalle.querySelector(".nombre")?.innerText || "").trim();
+                const apellidos = (seccionDetalle.querySelector(".apellidos")?.innerText || "").trim();
+                const clienteVal = combinarNombreCliente(nombre, apellidos) || empresa;
+
+                const direccionVal = seccionDetalle.querySelector(".direccion")?.innerText.trim() || "";
+
+                const telTexto = seccionDetalle.querySelector("a.telefono")?.innerText.trim() || "";
+                const telHref = (seccionDetalle.querySelector("a#telefono")?.getAttribute("href") || "").replace(/^tel:/i, "").trim();
+                const telefonos = [
+                    ...extraerTelefonosTexto(telTexto),
+                    ...extraerTelefonosTexto(telHref)
+                ].filter((t, idx, arr) => arr.indexOf(t) === idx);
+
+                const tel1Limpio = telefonos[0] || limpiarTelefono(telTexto) || limpiarTelefono(telHref) || "";
+                const tel2Limpio = telefonos.find(t => t !== tel1Limpio) || "";
+
+                const marca = seccionDetalle.querySelector(".marcaOt")?.innerText.trim() || "";
+                const operadora = normalizarOperadoraPolar(marca);
+                const tipoVal = seccionDetalle.querySelector(".tipoOt")?.innerText.trim() || "";
+
+                const dia = seccionDetalle.querySelector(".dia")?.innerText.trim() || "";
+                const hora = seccionDetalle.querySelector(".hora-asignacion")?.innerText.trim() || seccionDetalle.querySelector(".franja")?.innerText.trim() || "";
+                const citaVal = [dia, hora].filter(Boolean).join(" ").trim();
+
+                const datosFila = {
+                    origen: "POLAR",
+                    operadora: operadora,
+                    ot: otVal,
+                    tipo_webgeart: tipoVal,
+                    cliente: clienteVal,
+                    direccion: direccionVal,
+                    cp: "",
+                    poblacion: "",
+                    referencia: "",
+                    telefono1: tel1Limpio,
+                    telefono2: tel2Limpio,
+                    descripcion: "",
+                    fecha_cita: citaVal
+                };
+
+                console.log("🚀 Importando desde Detalle POLAR:", datosFila);
+                await chrome.storage.local.set({ 'datosImportacion': datosFila });
+                window.open('https://otgest.com/orders/create', '_blank');
+            });
+
+            if (btnNotas) {
+                btnNotas.insertAdjacentElement("afterend", btnDetalle);
+            } else {
+                contenedorBoton.appendChild(btnDetalle);
+            }
+            console.log("✅ Botón de importación añadido a DetalleOrden de POLAR.");
+        }
+    }
+
+    // C) Inyección en Modal de Cita de POLAR (#ModalDetallesCita)
     const modalCita = document.getElementById("ModalDetallesCita");
     if (modalCita && !modalCita.querySelector("#btnImportarModalPolar")) {
         const modalHeader = modalCita.querySelector(".modal-header");
@@ -313,7 +418,7 @@ function inyectarEnPolar() {
             btnModal.innerHTML = "Importar a OtGest";
             btnModal.style.marginLeft = "15px";
 
-            btnModal.addEventListener("click", (e) => {
+            btnModal.addEventListener("click", async (e) => {
                 e.preventDefault();
                 e.stopPropagation();
 
@@ -342,9 +447,8 @@ function inyectarEnPolar() {
                 };
 
                 console.log("🚀 Importando desde Modal POLAR:", datosFila);
-                chrome.storage.local.set({ 'datosImportacion': datosFila }, function() {
-                    window.open('https://otgest.com/orders/create', '_blank');
-                });
+                await chrome.storage.local.set({ 'datosImportacion': datosFila });
+                window.open('https://otgest.com/orders/create', '_blank');
             });
 
             modalHeader.appendChild(btnModal);
@@ -474,7 +578,7 @@ function intentarInyectarBotones() {
 
                         datosFila = {
                             origen: "WebGespolT",
-                            operadora: "JAZZTEL",
+                            operadora: "ORANGE",
                             ot: ot,
                             tipo_webgeart: getValor(idxTipo, 8),
                             cliente: getValor(idxCliente, 11),
